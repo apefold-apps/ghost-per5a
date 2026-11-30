@@ -2,7 +2,7 @@ import { COIN } from './lib/coin';
 
 const PUMP_URL = `https://pump.fun/coin/${COIN.mint}`;
 const SOLSCAN_URL = `https://solscan.io/token/${COIN.mint}`;
-const FOLD_CLOSE = 'Nov 30, 2026 · 16:37 UTC';
+const FOLD_CLOSE = 'Dec 1, 2026 · 12:37 UTC';
 
 export function App() {
   return (
