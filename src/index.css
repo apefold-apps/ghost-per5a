@@ -79,3 +79,22 @@ h1, h2, h3, .display { font-family: var(--font-display); letter-spacing: -0.035e
   }
   .menu-item:hover { background: rgb(255 255 255 / 0.06); }
 }
+
+/* GHOST landing */
+:root { --ghost: #86f23c; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes scan { 0%, 100% { top: 22%; } 50% { top: 76%; } }
+.marquee-track { animation: marquee 30s linear infinite; }
+.floaty { animation: floaty 5s ease-in-out infinite; }
+.scanline { animation: scan 4s ease-in-out infinite; }
+.btn-ghost {
+  color: #0a1404; border-color: transparent;
+  background: linear-gradient(180deg, #a4ff62, #6fdc25);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 10px 30px -10px rgb(134 242 60 / 0.55);
+}
+.btn-ghost:hover { background: linear-gradient(180deg, #b6ff7f, #7fe837); }
+.ghost-text { color: var(--ghost); }
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track, .floaty, .scanline { animation: none; }
+}
