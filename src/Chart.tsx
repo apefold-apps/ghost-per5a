@@ -1,20 +1,23 @@
-// GHOST live chart and trade feed. Reads the token's price from Helius DAS and its newest trades from the Solana RPC
-// (through ApeFold's proxy, read-only). Polls every few seconds; nothing is signed or sent.
+// GHOST live chart and trade feed. Reads the pump.fun bonding curve through the Solana RPC (ApeFold's proxy, read-only):
+// the price comes from the curve's reserves, the trades from the curve's token account. Nothing is signed or sent.
 import { useEffect, useRef, useState } from 'react'
 import { COIN } from './lib/coin'
-import { getAsset } from './lib/helius'
 import { RPC_URL } from './lib/solana'
 import { PublicKey } from '@solana/web3.js'
+import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-token'
 
 const PUMP = new PublicKey('6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P')
-// pump.fun trades run through the token's bonding-curve account, so that is what we watch for trades.
-function curveOf(mint: string) {
-  const [pda] = PublicKey.findProgramAddressSync([new TextEncoder().encode('bonding-curve'), new PublicKey(mint).toBuffer()], PUMP)
-  return pda.toBase58()
+
+/** The bonding curve account for this mint, and the curve's token account (where buys and sells move tokens). */
+function curveAccounts(mint: string) {
+  const m = new PublicKey(mint)
+  const [curve] = PublicKey.findProgramAddressSync([new TextEncoder().encode('bonding-curve'), m.toBuffer()], PUMP)
+  const ata = getAssociatedTokenAddressSync(m, curve, true, TOKEN_PROGRAM_ID)
+  return { curve: curve.toBase58(), ata: ata.toBase58() }
 }
 
 type Point = { t: number; p: number }
-type Trade = { sig: string; time: number | null; side: 'Buy' | 'Sell' | '?'; sol: number | null; tokens: number | null; ok: boolean }
+type Trade = { sig: string; time: number | null; side: 'Buy' | 'Sell' | '?'; sol: number | null; tokens: number | null }
 
 const MAX_POINTS = 120
 const MAX_TRADES = 12
@@ -30,11 +33,12 @@ async function rpc<T>(method: string, params: unknown[]): Promise<T> {
   return j.result as T
 }
 
+type TokenBal = { owner?: string; mint: string; uiTokenAmount: { uiAmount: number | null } }
 type TxMeta = {
   preBalances: number[]
   postBalances: number[]
-  preTokenBalances?: { owner?: string; mint: string; uiTokenAmount: { uiAmount: number | null } }[]
-  postTokenBalances?: { owner?: string; mint: string; uiTokenAmount: { uiAmount: number | null } }[]
+  preTokenBalances?: TokenBal[]
+  postTokenBalances?: TokenBal[]
   err: unknown
 }
 type ParsedTx = {
@@ -43,21 +47,30 @@ type ParsedTx = {
   meta: TxMeta | null
 }
 
-/** Reads one transaction and works out the trader's side, SOL moved and tokens moved (approximate: fees included). */
-function decode(sig: string, tx: ParsedTx | null): Trade {
-  if (!tx || !tx.meta) return { sig, time: null, side: '?', sol: null, tokens: null, ok: false }
+/** Reads one transaction on the curve: the trader is the fee payer (first key); the curve's token balance says the side. */
+function decode(sig: string, tx: ParsedTx | null, curve: string): Trade {
+  if (!tx || !tx.meta || tx.meta.err) return { sig, time: tx?.blockTime ?? null, side: '?', sol: null, tokens: null }
   const keys = tx.transaction.message.accountKeys.map(k => (typeof k === 'string' ? k : k.pubkey))
-  const signer = keys[0]
   const sol = (tx.meta.postBalances[0] - tx.meta.preBalances[0]) / 1e9
-  const amt = (list?: TxMeta['preTokenBalances']) =>
-    (list ?? []).filter(b => b.mint === COIN.mint && b.owner === signer).reduce((s, b) => s + (b.uiTokenAmount.uiAmount ?? 0), 0)
-  const tokens = amt(tx.meta.postTokenBalances) - amt(tx.meta.preTokenBalances)
-  const side: Trade['side'] = tokens > 0 ? 'Buy' : tokens < 0 ? 'Sell' : '?'
-  return { sig, time: tx.blockTime, side, sol: Math.abs(sol), tokens: Math.abs(tokens), ok: !tx.meta.err }
+  const curveAmt = (list?: TokenBal[]) =>
+    (list ?? []).filter(b => b.mint === COIN.mint && b.owner === curve).reduce((s, b) => s + (b.uiTokenAmount.uiAmount ?? 0), 0)
+  const tokens = curveAmt(tx.meta.postTokenBalances) - curveAmt(tx.meta.preTokenBalances)
+  // Tokens leaving the curve = a buy by the trader; tokens entering = a sell.
+  const side: Trade['side'] = tokens < 0 ? 'Buy' : tokens > 0 ? 'Sell' : '?'
+  void keys
+  return { sig, time: tx.blockTime, side, sol: Math.abs(sol), tokens: Math.abs(tokens) }
 }
 
-function usd(n: number) {
-  return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 0.01 ? 6 : 2 })
+/** SOL per token from the curve's virtual reserves (pump.fun layout: 8-byte discriminator, then u64 token and SOL reserves). */
+function priceFromCurve(base64: string): number | null {
+  const bin = atob(base64)
+  if (bin.length < 24) return null
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0))
+  const view = new DataView(bytes.buffer)
+  const vToken = Number(view.getBigUint64(8, true)) / 1e6
+  const vSol = Number(view.getBigUint64(16, true)) / 1e9
+  if (!vToken || !vSol) return null
+  return vSol / vToken
 }
 
 function usePrice(mint: string) {
@@ -67,16 +80,17 @@ function usePrice(mint: string) {
   useEffect(() => {
     if (!mint) return
     let live = true
+    const { curve } = curveAccounts(mint)
     const read = async () => {
       try {
-        const a = await getAsset(mint)
-        const p = a.token_info?.price_info?.price_per_token
+        const r = await rpc<{ value: { data: [string, string] } | null }>('getAccountInfo', [curve, { encoding: 'base64' }])
+        const p = r.value ? priceFromCurve(r.value.data[0]) : null
         if (!live) return
-        if (typeof p === 'number') {
+        if (p !== null) {
           setPrice(p)
           setPoints(prev => [...prev, { t: Date.now(), p }].slice(-MAX_POINTS))
         }
-        setError(false)
+        setError(p === null)
       } catch { if (live) setError(true) }
     }
     void read()
@@ -93,17 +107,18 @@ function useTrades(mint: string) {
   useEffect(() => {
     if (!mint) return
     let live = true
+    const { curve, ata } = curveAccounts(mint)
     const read = async () => {
       try {
-        const sigs = await rpc<{ signature: string; err: unknown }[]>('getSignaturesForAddress', [curveOf(mint), { limit: MAX_TRADES }])
+        const sigs = await rpc<{ signature: string; err: unknown }[]>('getSignaturesForAddress', [ata, { limit: MAX_TRADES }])
         // Only decode signatures we haven't seen yet (keeps RPC use small).
-        const fresh = sigs.filter(s => !cache.current.has(s.signature)).slice(0, MAX_TRADES)
+        const fresh = sigs.filter(s => !s.err && !cache.current.has(s.signature)).slice(0, MAX_TRADES)
         for (const s of fresh) {
           try {
             const tx = await rpc<ParsedTx | null>('getTransaction', [s.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 }])
-            cache.current.set(s.signature, decode(s.signature, tx))
+            cache.current.set(s.signature, decode(s.signature, tx, curve))
           } catch {
-            cache.current.set(s.signature, decode(s.signature, null))
+            cache.current.set(s.signature, decode(s.signature, null, curve))
           }
         }
         if (!live) return
@@ -157,7 +172,7 @@ export function LiveChart() {
   const { points, price, error: priceErr } = usePrice(COIN.mint)
   const { trades, error: tradeErr } = useTrades(COIN.mint)
   const first = points[0]?.p
-  const change = price !== undefined && price !== null && first ? ((price - first) / first) * 100 : null
+  const change = price !== null && first ? ((price - first) / first) * 100 : null
 
   return (
     <section id="chart" className="mt-16">
@@ -167,7 +182,9 @@ export function LiveChart() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="label">${COIN.symbol} price</p>
-              <p className="value num mt-1 text-2xl">{price ? usd(price) : priceErr ? 'Feed unavailable' : '…'}</p>
+              <p className="value num mt-1 text-2xl">
+                {price !== null ? `${price.toFixed(10)} SOL` : priceErr ? 'Feed unavailable' : '…'}
+              </p>
             </div>
             {change !== null && (
               <span className="num text-[13px] text-[var(--color-muted)]">
@@ -178,7 +195,7 @@ export function LiveChart() {
           <div className="mt-4">
             <Sparkline points={points} />
           </div>
-          <p className="num mt-2 text-[12px] text-[var(--color-faint)]">Updates every 5 s from Helius</p>
+          <p className="num mt-2 text-[12px] text-[var(--color-faint)]">Price from the pump.fun curve, updates every 5 s</p>
         </div>
 
         <div className="card p-6">
