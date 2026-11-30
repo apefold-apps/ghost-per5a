@@ -1,8 +1,9 @@
-// GHOST's app: a styled landing page with live chain data and a read-only wallet view.
+// GHOST's app: a styled landing page with a live dashboard, chain data and a read-only wallet view.
 import { useEffect, useState } from 'react'
 import { COIN } from './lib/coin'
 import { connection } from './lib/solana'
 import { ConnectButton } from './wallet/ConnectButton'
+import { Dashboard } from './Dashboard'
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now())
@@ -56,7 +57,7 @@ export function App() {
 
       <div className="relative mx-auto max-w-5xl px-4 pb-20 sm:px-6">
         <header className="flex h-16 items-center justify-between">
-          <span className="label">${COIN.symbol} · Fold {COIN.slug ? '4' : ''}</span>
+          <span className="label">${COIN.symbol} · Fold 4</span>
           <ConnectButton />
         </header>
 
@@ -86,7 +87,7 @@ export function App() {
             {pump && (
               <a className="btn btn-primary" href={pump} target="_blank" rel="noreferrer">Trade on pump.fun</a>
             )}
-            <a className="btn" href="#stats">See the numbers</a>
+            <a className="btn" href="#dashboard">Open dashboard</a>
           </div>
         </section>
 
@@ -106,6 +107,8 @@ export function App() {
             <p className="value num mt-2 text-2xl">{ms !== null ? `${ms} ms` : '…'}</p>
           </div>
         </section>
+
+        <Dashboard />
 
         <section className="mt-6 card flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
           <div>
