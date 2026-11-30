@@ -53,7 +53,7 @@ function TopHolders({ supply }: { supply: number | null }) {
           })}
         </ol>
       )}
-      <p className="mt-3 text-xs text-faint">The bonding curve holds the unsold supply, so it usually tops the list.</p>
+      <p className="mt-3 text-xs text-faint">The bonding curve holds the unsold supply, so it usually tops the list. Holder data can lag behind the latest trades.</p>
     </div>
   )
 }

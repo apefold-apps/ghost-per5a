@@ -186,7 +186,7 @@ export function useHolders() {
       try {
         const r = await rpc<{ value: { address: string; uiAmount: number | null }[] }>('getTokenLargestAccounts', [COIN.mint])
         if (!live) return
-        setHolders(r.value.slice(0, 10).map(a => ({ address: a.address, amount: a.uiAmount ?? 0, isCurve: a.address === ata })))
+        setHolders(r.value.filter(a => (a.uiAmount ?? 0) > 0).slice(0, 10).map(a => ({ address: a.address, amount: a.uiAmount ?? 0, isCurve: a.address === ata })))
         setError(false)
       } catch {
         if (live) setError(true)
