@@ -4,6 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import { COIN } from './lib/coin'
 import { getAsset } from './lib/helius'
 import { RPC_URL } from './lib/solana'
+import { PublicKey } from '@solana/web3.js'
+
+const PUMP = new PublicKey('6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P')
+// pump.fun trades run through the token's bonding-curve account, so that is what we watch for trades.
+function curveOf(mint: string) {
+  const [pda] = PublicKey.findProgramAddressSync([new TextEncoder().encode('bonding-curve'), new PublicKey(mint).toBuffer()], PUMP)
+  return pda.toBase58()
+}
 
 type Point = { t: number; p: number }
 type Trade = { sig: string; time: number | null; side: 'Buy' | 'Sell' | '?'; sol: number | null; tokens: number | null; ok: boolean }
@@ -87,7 +95,7 @@ function useTrades(mint: string) {
     let live = true
     const read = async () => {
       try {
-        const sigs = await rpc<{ signature: string; err: unknown }[]>('getSignaturesForAddress', [mint, { limit: MAX_TRADES }])
+        const sigs = await rpc<{ signature: string; err: unknown }[]>('getSignaturesForAddress', [curveOf(mint), { limit: MAX_TRADES }])
         // Only decode signatures we haven't seen yet (keeps RPC use small).
         const fresh = sigs.filter(s => !cache.current.has(s.signature)).slice(0, MAX_TRADES)
         for (const s of fresh) {

@@ -4,6 +4,7 @@ import { COIN } from './lib/coin'
 import { connection } from './lib/solana'
 import { ConnectButton } from './wallet/ConnectButton'
 import { Dashboard } from './Dashboard'
+import { LiveChart } from './Chart'
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now())
@@ -107,6 +108,8 @@ export function App() {
             <p className="value num mt-2 text-2xl">{ms !== null ? `${ms} ms` : '…'}</p>
           </div>
         </section>
+
+        <LiveChart />
 
         <Dashboard />
 
