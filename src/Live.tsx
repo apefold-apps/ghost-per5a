@@ -10,7 +10,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <div className="card p-5">
       <p className="label">{label}</p>
-      <p className="value num mt-3 truncate text-2xl">{value}</p>
+      <p className="value num mt-3 truncate text-lg min-[460px]:text-2xl">{value}</p>
       <p className="num mt-1 truncate text-xs text-faint">{sub ?? '\u00a0'}</p>
     </div>
   )
@@ -149,7 +149,7 @@ export function Live({ curve, points, error }: { curve: Curve | null; points: Po
         <Stat
           label="Session"
           value={change === null ? '…' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}
-          sub="Since you opened the page"
+          sub="This session"
         />
       </div>
 

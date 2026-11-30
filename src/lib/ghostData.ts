@@ -2,7 +2,7 @@
 // recent trades on the curve, and the largest holders. Nothing is signed or sent.
 import { useEffect, useRef, useState } from 'react'
 import { PublicKey } from '@solana/web3.js'
-import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-token'
+import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token'
 import { COIN } from './coin'
 import { RPC_URL } from './solana'
 
@@ -13,7 +13,7 @@ const INITIAL_REAL_TOKENS = 793_100_000_000_000
 export function curveAccounts(mint: string) {
   const m = new PublicKey(mint)
   const [curve] = PublicKey.findProgramAddressSync([new TextEncoder().encode('bonding-curve'), m.toBuffer()], PUMP)
-  const ata = getAssociatedTokenAddressSync(m, curve, true, TOKEN_PROGRAM_ID)
+  const ata = getAssociatedTokenAddressSync(m, curve, true, TOKEN_2022_PROGRAM_ID)
   return { curve: curve.toBase58(), ata: ata.toBase58() }
 }
 
@@ -124,7 +124,7 @@ function decode(sig: string, tx: ParsedTx | null, curve: string): Trade {
   return { sig, time: tx.blockTime, side, sol: Math.abs(sol), tokens: Math.abs(tokens) }
 }
 
-const MAX_TRADES = 14
+const MAX_TRADES = 25
 
 export function useTrades() {
   const [trades, setTrades] = useState<Trade[]>([])
