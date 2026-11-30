@@ -68,7 +68,7 @@ export function App() {
         </section>
 
         <div className="overflow-hidden border-y border-line bg-surface py-4">
-          <div className="flex w-max animate-[ticker_30s_linear_infinite] gap-10 whitespace-nowrap font-bold uppercase tracking-widest text-muted">
+          <div className="flex w-max gap-10 whitespace-nowrap font-bold uppercase tracking-widest text-muted">
             {[...TICKER, ...TICKER].map((t, i) => (
               <span key={i}>{t}</span>
             ))}
